@@ -33,7 +33,7 @@ class AuthController extends Controller
     public function me(Request $request)
     {
         $user = null;
-        if ($uid = Auth::id()) {
+        if ($uid = $request->session()->get('auth_user_id')) {
             $u = $this->userById((int) $uid);
             if ($u && $u['status'] === 'Active') {
                 $user = $this->publicUser($u);
@@ -95,7 +95,7 @@ class AuthController extends Controller
         }
         if ($u['status'] !== 'Active') throw new ApiException(403, 'This account is deactivated. Contact an administrator.');
         RateLimiter::clear($key);
-        Auth::login(User::find($u['id']), (bool) $request->input('remember'));
+        $request->session()->put('auth_user_id', (int) $u['id']);
         $request->session()->regenerate(); // prevents session fixation
         Sql::run('UPDATE users SET last_login = NOW() WHERE id = ?', [$u['id']]);
         Activity::log($request, 'User signed in', "{$u['name']} ({$u['role']})", $u['id']);
@@ -104,7 +104,8 @@ class AuthController extends Controller
 
     public function logout(Request $request)
     {
-        if ($uid = Auth::id()) Activity::log($request, 'User signed out', '', $uid);
+        $uid = $request->session()->get('auth_user_id');
+        if ($uid) Activity::log($request, 'User signed out', '', (int) $uid);
         Auth::logout();
         $request->session()->invalidate();
         $request->session()->regenerateToken();
